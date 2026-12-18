@@ -288,6 +288,7 @@ mod app {
             fr.channels = channels;
             fr.bits = 16; // display; actual varies
             fr.exec_ms = exec_ms;
+            fr.err = None; // Clear any previous error on successful processing
         }
     }
 
@@ -306,6 +307,8 @@ mod app {
             if let Some(f) = snapshot {
                 if let Some(err) = f.err {
                     self.status = format!("Error: {err}");
+                } else if self.status.starts_with("Error:") {
+                    self.status = "Capturing".into();
                 }
                 // smooth only valid detections; hold last value on silence/noise
                 if f.freq > 0.0 {
