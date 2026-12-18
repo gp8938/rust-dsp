@@ -7,7 +7,9 @@ mod app {
     use rust_dsp::dsp;
     use rust_dsp::window::WindowFunction;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc::sync_channel;
     use std::sync::{Arc, Mutex};
+    use std::thread;
     use std::time::{Duration, Instant};
 
     const UI_MS: u64 = 50;
@@ -39,6 +41,9 @@ mod app {
     struct Audio {
         _stream: cpal::Stream,
         stop: Arc<AtomicBool>,
+        processor_stop: Arc<AtomicBool>,
+        processor_handle: Option<thread::JoinHandle<()>>,
+        block_sender: std::sync::mpsc::SyncSender<Vec<f64>>,
     }
 
     pub struct App {
@@ -155,6 +160,38 @@ mod app {
             let rate = config.sample_rate as f64;
             let fft_size = self.fft_size;
             let stop = Arc::new(AtomicBool::new(false));
+            let processor_stop = Arc::new(AtomicBool::new(false));
+            let frame = self.frame.clone();
+
+            // Channel for sending audio blocks to the processing thread.
+            // Bounded to 4 blocks to limit memory and apply backpressure.
+            let (block_sender, block_receiver): (
+                std::sync::mpsc::SyncSender<Vec<f64>>,
+                std::sync::mpsc::Receiver<Vec<f64>>,
+            ) = sync_channel(4);
+
+            // Spawn the DSP processing thread.
+            let processor_stop_cb = processor_stop.clone();
+            let processor_frame = frame.clone();
+            let processor_handle = thread::spawn(move || {
+                while !processor_stop_cb.load(Ordering::Relaxed) {
+                    match block_receiver.recv() {
+                        Ok(block) => {
+                            if block.len() >= 2 {
+                                process_block(
+                                    &block,
+                                    rate,
+                                    channels,
+                                    &processor_frame,
+                                    &processor_stop_cb,
+                                );
+                            }
+                        }
+                        Err(_) => break, // Channel closed
+                    }
+                }
+            });
+
             let err_fn = {
                 let frame = self.frame.clone();
                 move |e: cpal::Error| {
@@ -166,8 +203,8 @@ mod app {
 
             macro_rules! run {
                 ($t:ty) => {{
-                    let frame = self.frame.clone();
                     let stop_cb = stop.clone();
+                    let sender = block_sender.clone();
                     let mut accum: Vec<f64> = Vec::with_capacity(fft_size * 2);
                     device.build_input_stream(
                         config.clone(),
@@ -191,7 +228,8 @@ mod app {
                             while accum.len() >= fft_size {
                                 let block: Vec<f64> = accum[..fft_size].to_vec();
                                 accum.drain(..fft_size);
-                                process_block(&block, rate, channels, &frame, &stop_cb);
+                                // Non-blocking send; drop block if processor is backed up.
+                                let _ = sender.try_send(block);
                                 if stop_cb.load(Ordering::Relaxed) {
                                     break;
                                 }
@@ -221,11 +259,17 @@ mod app {
             let stream = match stream {
                 Ok(s) => s,
                 Err(e) => {
+                    processor_stop.store(true, Ordering::Relaxed);
+                    drop(block_sender); // Close channel to unblock processor thread
+                    let _ = processor_handle.join();
                     self.status = format!("Stream error: {e}");
                     return;
                 }
             };
             if let Err(e) = stream.play() {
+                processor_stop.store(true, Ordering::Relaxed);
+                drop(block_sender);
+                let _ = processor_handle.join();
                 self.status = format!("Play error: {e}");
                 return;
             }
@@ -235,12 +279,22 @@ mod app {
             self.audio = Some(Audio {
                 _stream: stream,
                 stop,
+                processor_stop,
+                processor_handle: Some(processor_handle),
+                block_sender,
             });
         }
 
         fn stop(&mut self) {
             if let Some(a) = self.audio.take() {
                 a.stop.store(true, Ordering::Relaxed);
+                a.processor_stop.store(true, Ordering::Relaxed);
+                // Close the channel to unblock the processor thread
+                drop(a.block_sender);
+                // Wait for processor thread to finish
+                if let Some(handle) = a.processor_handle {
+                    let _ = handle.join();
+                }
                 // stream dropped here
             }
             self.status = "Stopped".into();
