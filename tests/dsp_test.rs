@@ -45,7 +45,12 @@ fn power_spectrum_of_silence_is_zero() {
 
 #[test]
 fn cosine_at_exact_bin_peak_bin() {
-    for (expected_bin, n, sample_rate) in [(5, 256usize, 48000.0), (10, 512, 44100.0), (20, 1024, 48000.0), (50, 2048, 96000.0)] {
+    for (expected_bin, n, sample_rate) in [
+        (5, 256usize, 48000.0),
+        (10, 512, 44100.0),
+        (20, 1024, 48000.0),
+        (50, 2048, 96000.0),
+    ] {
         let freq = expected_bin as f64 * sample_rate / n as f64;
         let signal = cosine(freq, sample_rate, n);
         let mag = dsp::magnitude_spectrum(&signal);
@@ -57,7 +62,10 @@ fn cosine_at_exact_bin_peak_bin() {
                 peak_bin = i;
             }
         }
-        assert_eq!(expected_bin, peak_bin, "Peak bin should match the cosine frequency bin");
+        assert_eq!(
+            expected_bin, peak_bin,
+            "Peak bin should match the cosine frequency bin"
+        );
     }
 }
 
@@ -123,7 +131,10 @@ fn frequency_bins_length_and_endpoints() {
     let bins = dsp::frequency_bins(1024, 48_000.0);
     assert_eq!(513, bins.len());
     assert!((bins[0] - 0.0).abs() < 1e-10);
-    assert!((bins[bins.len() - 1] - 24_000.0).abs() < 1e-6, "Last bin = Nyquist");
+    assert!(
+        (bins[bins.len() - 1] - 24_000.0).abs() < 1e-6,
+        "Last bin = Nyquist"
+    );
 }
 
 #[test]
@@ -198,7 +209,13 @@ fn invalid_sample_rate_panics() {
 
 #[test]
 fn test_tone_detection() {
-    for (test_freq, sample_rate) in [(440.0, 48000.0), (1000.0, 48000.0), (440.0, 44100.0), (1000.0, 44100.0), (8000.0, 48000.0)] {
+    for (test_freq, sample_rate) in [
+        (440.0, 48000.0),
+        (1000.0, 48000.0),
+        (440.0, 44100.0),
+        (1000.0, 44100.0),
+        (8000.0, 48000.0),
+    ] {
         let num_samples = (sample_rate * 0.1) as usize; // 100ms of audio
         let tone = sine_wave(test_freq, sample_rate, num_samples);
         let detected = dsp::dominant_frequency(&tone, sample_rate);
@@ -260,13 +277,25 @@ fn zero_pad_to_power_of_two_always_returns_power_of_two() {
         let data: Vec<f64> = (0..len).map(|i| i as f64 + 1.0).collect();
         let padded = dsp::zero_pad_to_power_of_two(&data);
         let n = padded.len();
-        assert!(n > 0 && (n & (n - 1)) == 0, "Length {} must be a power of 2", n);
+        assert!(
+            n > 0 && (n & (n - 1)) == 0,
+            "Length {} must be a power of 2",
+            n
+        );
         assert!(n >= len);
         for (i, v) in padded.iter().take(len).enumerate() {
-            assert!((*v - (i as f64 + 1.0)).abs() < 1e-15, "Original value preserved at index {}", i);
+            assert!(
+                (*v - (i as f64 + 1.0)).abs() < 1e-15,
+                "Original value preserved at index {}",
+                i
+            );
         }
         for i in len..n {
-            assert!((padded[i] - 0.0).abs() < 1e-15, "Padded zeros at index {}", i);
+            assert!(
+                (padded[i] - 0.0).abs() < 1e-15,
+                "Padded zeros at index {}",
+                i
+            );
         }
     }
 }
