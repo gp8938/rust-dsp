@@ -21,23 +21,39 @@ jobs:
           - os: ubuntu-latest
             artifact: rust-dsp-linux-x86_64
             bin: rust-dsp
+          - os: ubuntu-24.04-arm
+            artifact: rust-dsp-linux-aarch64
+            bin: rust-dsp
           - os: macos-latest
-            artifact: rust-dsp-macos
+            artifact: rust-dsp-macos-arm64
+            bin: rust-dsp
+          - os: macos-15-intel
+            artifact: rust-dsp-macos-x86_64
             bin: rust-dsp
           - os: windows-latest
             artifact: rust-dsp-windows-x86_64
+            bin: rust-dsp.exe
+          - os: windows-11-arm
+            artifact: rust-dsp-windows-aarch64
             bin: rust-dsp.exe
 
     steps:
       - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
 
       - name: Install Linux deps
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev libxkbcommon-dev libwayland-dev libgl1-mesa-dev
+
+      - name: Lint (rustfmt + clippy)
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --features gui -- -D warnings
 
       - name: Test (DSP)
         run: cargo test --test dsp_test --test window_test

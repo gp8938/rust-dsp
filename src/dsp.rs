@@ -17,7 +17,7 @@ const DOMINANT_FREQ_THRESHOLD_MULTIPLE: f64 = 3.0;
 /// Panics with "signal length must be >= 1, got {len}" if the signal is empty.
 /// Panics with "signal contains non-finite value: {v}" if any value is not finite.
 pub fn magnitude_spectrum(signal: &[f64]) -> Vec<f64> {
-    if signal.len() < 1 {
+    if signal.is_empty() {
         panic!("signal length must be >= 1, got {}", signal.len());
     }
     for &v in signal {
@@ -49,7 +49,13 @@ pub fn power_spectrum_db(signal: &[f64], ref_level: f64) -> Vec<f64> {
     }
     let mag = magnitude_spectrum(signal);
     mag.iter()
-        .map(|&m| if m > 0.0 { DB_MULTIPLIER * (m / ref_level).log10() } else { DB_MIN })
+        .map(|&m| {
+            if m > 0.0 {
+                DB_MULTIPLIER * (m / ref_level).log10()
+            } else {
+                DB_MIN
+            }
+        })
         .collect()
 }
 
@@ -155,29 +161,49 @@ pub fn detect_frequency(
         }
     }
     let mean = sum / (half.saturating_sub(1).max(1)) as f64;
-    let floor = min_peak.unwrap_or(0.0).max(mean * DOMINANT_FREQ_THRESHOLD_MULTIPLE);
-    if max_idx > 0 && max_mag > floor { max_idx as f64 * sampling_rate / buf.len() as f64 } else { 0.0 }
+    let floor = min_peak
+        .unwrap_or(0.0)
+        .max(mean * DOMINANT_FREQ_THRESHOLD_MULTIPLE);
+    if max_idx > 0 && max_mag > floor {
+        max_idx as f64 * sampling_rate / buf.len() as f64
+    } else {
+        0.0
+    }
 }
 
 /// Normalized magnitude spectrum in [0, 1] over the positive frequencies.
 pub fn normalized_power_spectrum(signal: &[f64]) -> Vec<f64> {
     let mag = magnitude_spectrum(signal);
     let max = mag.iter().cloned().fold(0.0f64, f64::max);
-    if max <= 0.0 { return vec![0.0; mag.len()]; }
+    if max <= 0.0 {
+        return vec![0.0; mag.len()];
+    }
     mag.into_iter().map(|m| m / max).collect()
 }
 
 /// Index of the dominant peak above a noise floor (mean * multiple), skipping bins below `min_bin`.
-pub fn peak_bin_above_noise_floor(magnitudes: &[f64], multiple: f64, min_bin: usize) -> Option<usize> {
-    if magnitudes.len() <= min_bin + 1 { return None; }
+pub fn peak_bin_above_noise_floor(
+    magnitudes: &[f64],
+    multiple: f64,
+    min_bin: usize,
+) -> Option<usize> {
+    if magnitudes.len() <= min_bin + 1 {
+        return None;
+    }
     let mut sum = 0.0;
     let mut count = 0usize;
-    for &m in magnitudes.iter().skip(min_bin) { sum += m; count += 1; }
+    for &m in magnitudes.iter().skip(min_bin) {
+        sum += m;
+        count += 1;
+    }
     let threshold = (sum / count.max(1) as f64) * multiple;
     let mut max_i = None;
     let mut max_v = f64::NEG_INFINITY;
     for (i, &m) in magnitudes.iter().enumerate().skip(min_bin) {
-        if m > threshold && m > max_v { max_v = m; max_i = Some(i); }
+        if m > threshold && m > max_v {
+            max_v = m;
+            max_i = Some(i);
+        }
     }
     max_i
 }
@@ -215,18 +241,25 @@ pub fn bytes_to_samples(
     bytes_per_sample: i32,
     big_endian: bool,
 ) -> Vec<f64> {
-    if channels < 1 || channels > 2 {
+    if !(1..=2).contains(&channels) {
         panic!("channels must be 1 or 2");
     }
     if fft_size <= 0 {
         panic!("fftSize must be > 0");
     }
     if bytes_per_sample != 2 {
-        panic!("Only 16-bit (2-byte) samples are supported, got {}", bytes_per_sample);
+        panic!(
+            "Only 16-bit (2-byte) samples are supported, got {}",
+            bytes_per_sample
+        );
     }
     let needed = (fft_size * channels * bytes_per_sample) as usize;
     if bytes.len() < needed {
-        panic!("byte array too small: need {} bytes, got {}", needed, bytes.len());
+        panic!(
+            "byte array too small: need {} bytes, got {}",
+            needed,
+            bytes.len()
+        );
     }
 
     let mut samples = Vec::with_capacity(fft_size as usize);

@@ -1,7 +1,7 @@
 #[cfg(feature = "gui")]
 mod app {
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use cpal::Sample;
+    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     use eframe::egui;
     use egui_plot::{Line, Plot, PlotPoints};
     use rust_dsp::dsp;
@@ -25,7 +25,14 @@ mod app {
 
     impl Default for Frame {
         fn default() -> Self {
-            Self { spectrum: Vec::new(), freq: 0.0, channels: 2, bits: 16, exec_ms: 0.0, err: None }
+            Self {
+                spectrum: Vec::new(),
+                freq: 0.0,
+                channels: 2,
+                bits: 16,
+                exec_ms: 0.0,
+                err: None,
+            }
         }
     }
 
@@ -56,11 +63,34 @@ mod app {
             let mut device_names: Vec<String> = Vec::new();
             if let Ok(it) = host.input_devices() {
                 for d in it {
-                    let name = d.description().map(|x| x.name().to_string()).unwrap_or_default();
+                    let name = d
+                        .description()
+                        .map(|x| x.name().to_string())
+                        .unwrap_or_default();
                     let lname = name.to_lowercase();
                     let junk = name.is_empty()
-                        || ["dmix", "surround", "front:", "rear:", "center_lfe", "iec958", "spdif", "hdmi", "null", "samplerate", "speexrate", "upmix", "vdownmix", "oss", "lavrate"].iter().any(|k| lname.contains(k));
-                    if junk || !seen.insert(name.clone()) || d.default_input_config().is_err() { continue; }
+                        || [
+                            "dmix",
+                            "surround",
+                            "front:",
+                            "rear:",
+                            "center_lfe",
+                            "iec958",
+                            "spdif",
+                            "hdmi",
+                            "null",
+                            "samplerate",
+                            "speexrate",
+                            "upmix",
+                            "vdownmix",
+                            "oss",
+                            "lavrate",
+                        ]
+                        .iter()
+                        .any(|k| lname.contains(k));
+                    if junk || !seen.insert(name.clone()) || d.default_input_config().is_err() {
+                        continue;
+                    }
                     device_names.push(name);
                     devices.push(d);
                 }
@@ -93,7 +123,10 @@ mod app {
             };
             let supported = match device.default_input_config() {
                 Ok(c) => c,
-                Err(e) => { self.status = format!("No input config: {e}"); return; }
+                Err(e) => {
+                    self.status = format!("No input config: {e}");
+                    return;
+                }
             };
             let sample_format = supported.sample_format();
             let mut config = supported.config();
@@ -107,11 +140,13 @@ mod app {
             let err_fn = {
                 let frame = self.frame.clone();
                 move |e: cpal::Error| {
-                    if let Ok(mut f) = frame.lock() { f.err = Some(e.to_string()); }
+                    if let Ok(mut f) = frame.lock() {
+                        f.err = Some(e.to_string());
+                    }
                 }
             };
 
-                        macro_rules! run {
+            macro_rules! run {
                 ($t:ty) => {{
                     let frame = self.frame.clone();
                     let stop_cb = stop.clone();
@@ -119,13 +154,19 @@ mod app {
                     device.build_input_stream(
                         config.clone(),
                         move |data: &[$t], _: &cpal::InputCallbackInfo| {
-                            if stop_cb.load(Ordering::Relaxed) { return; }
+                            if stop_cb.load(Ordering::Relaxed) {
+                                return;
+                            }
                             let ch = channels as usize;
-                            if ch == 0 { return; }
+                            if ch == 0 {
+                                return;
+                            }
                             let mut i = 0;
                             while i + ch <= data.len() {
                                 let mut sum = 0.0f64;
-                                for c in 0..ch { sum += data[i + c].to_sample::<f32>() as f64; }
+                                for c in 0..ch {
+                                    sum += data[i + c].to_sample::<f32>() as f64;
+                                }
                                 accum.push(sum / ch as f64);
                                 i += ch;
                             }
@@ -133,14 +174,16 @@ mod app {
                                 let block: Vec<f64> = accum[..fft_size].to_vec();
                                 accum.drain(..fft_size);
                                 process_block(&block, rate, channels, &frame, &stop_cb);
-                                if stop_cb.load(Ordering::Relaxed) { break; }
+                                if stop_cb.load(Ordering::Relaxed) {
+                                    break;
+                                }
                             }
                         },
                         err_fn,
                         None,
                     )
                 }};
-            };
+            }
 
             let stream = match sample_format {
                 cpal::SampleFormat::F32 => run!(f32),
@@ -151,12 +194,18 @@ mod app {
                 cpal::SampleFormat::F64 => run!(f64),
                 cpal::SampleFormat::I8 => run!(i8),
                 cpal::SampleFormat::U8 => run!(u8),
-                other => { self.status = format!("Unsupported sample format: {other:?}"); return; }
+                other => {
+                    self.status = format!("Unsupported sample format: {other:?}");
+                    return;
+                }
             };
 
             let stream = match stream {
                 Ok(s) => s,
-                Err(e) => { self.status = format!("Stream error: {e}"); return; }
+                Err(e) => {
+                    self.status = format!("Stream error: {e}");
+                    return;
+                }
             };
             if let Err(e) = stream.play() {
                 self.status = format!("Play error: {e}");
@@ -165,10 +214,13 @@ mod app {
             self.freq_hist.clear();
             self.shown_freq = 0.0;
             self.status = "Capturing".into();
-            self.audio = Some(Audio { _stream: stream, stop });
+            self.audio = Some(Audio {
+                _stream: stream,
+                stop,
+            });
         }
 
-    fn stop(&mut self) {
+        fn stop(&mut self) {
             if let Some(a) = self.audio.take() {
                 a.stop.store(true, Ordering::Relaxed);
                 // stream dropped here
@@ -177,14 +229,24 @@ mod app {
         }
     }
 
-    fn process_block(block: &[f64], sample_rate: f64, channels: u16, frame: &Arc<Mutex<Frame>>, stop: &Arc<AtomicBool>) {
-        if stop.load(Ordering::Relaxed) || block.len() < 2 { return; }
+    fn process_block(
+        block: &[f64],
+        sample_rate: f64,
+        channels: u16,
+        frame: &Arc<Mutex<Frame>>,
+        stop: &Arc<AtomicBool>,
+    ) {
+        if stop.load(Ordering::Relaxed) || block.len() < 2 {
+            return;
+        }
         let t0 = Instant::now();
         let mut buf = block.to_vec();
         WindowFunction::Hamming.apply(&mut buf);
         let mag = dsp::magnitude_spectrum(&buf);
         let peak = dsp::peak_bin_above_noise_floor(&mag, 3.0, 1);
-        let freq = peak.map(|i| i as f64 * sample_rate / buf.len().next_power_of_two() as f64).unwrap_or(0.0);
+        let freq = peak
+            .map(|i| i as f64 * sample_rate / buf.len().next_power_of_two() as f64)
+            .unwrap_or(0.0);
         let peak_mag = mag.iter().cloned().fold(0.0f64, f64::max).max(1e-12);
         let nyquist = sample_rate / 2.0;
         let n = mag.len();
@@ -193,7 +255,11 @@ mod app {
             .enumerate()
             .map(|(i, &m)| {
                 let f = i as f64 * nyquist / (n.saturating_sub(1).max(1)) as f64;
-                let db = if m > 0.0 { 20.0 * (m / peak_mag).log10() } else { -120.0 };
+                let db = if m > 0.0 {
+                    20.0 * (m / peak_mag).log10()
+                } else {
+                    -120.0
+                };
                 [f, db.max(-120.0)]
             })
             .collect();
@@ -215,14 +281,20 @@ mod app {
             let mut snapshot = None;
             if now.duration_since(self.last_ui) >= Duration::from_millis(UI_MS) {
                 self.last_ui = now;
-                if let Ok(f) = self.frame.lock() { snapshot = Some(f.clone()); }
+                if let Ok(f) = self.frame.lock() {
+                    snapshot = Some(f.clone());
+                }
             }
             if let Some(f) = snapshot {
-                if let Some(err) = f.err { self.status = format!("Error: {err}"); }
+                if let Some(err) = f.err {
+                    self.status = format!("Error: {err}");
+                }
                 // smooth only valid detections; hold last value on silence/noise
                 if f.freq > 0.0 {
                     self.freq_hist.push(f.freq);
-                    if self.freq_hist.len() > SMOOTH_N { self.freq_hist.remove(0); }
+                    if self.freq_hist.len() > SMOOTH_N {
+                        self.freq_hist.remove(0);
+                    }
                     let sum: f64 = self.freq_hist.iter().sum();
                     self.shown_freq = sum / self.freq_hist.len() as f64;
                 }
@@ -230,54 +302,74 @@ mod app {
 
             let (spectrum, channels, bits, exec_ms) = {
                 let f = self.frame.lock().ok();
-                f.map(|fr| (fr.spectrum.clone(), fr.channels, fr.bits, fr.exec_ms)).unwrap_or((Vec::new(), 2, 16, 0.0))
+                f.map(|fr| (fr.spectrum.clone(), fr.channels, fr.bits, fr.exec_ms))
+                    .unwrap_or((Vec::new(), 2, 16, 0.0))
             };
 
-            egui::Panel::left("controls").default_size(260.0).show(ui, |ui| {
-                ui.heading("Audio DSP");
-                ui.add_space(8.0);
-                ui.label("Input device");
-                egui::ComboBox::from_id_salt("device")
-                    .selected_text(self.device_names.get(self.device_idx).cloned().unwrap_or_else(|| "None".into()))
-                    .show_ui(ui, |ui| {
-                        for (i, name) in self.device_names.iter().enumerate() {
-                            ui.selectable_value(&mut self.device_idx, i, name);
+            egui::Panel::left("controls")
+                .default_size(260.0)
+                .show(ui, |ui| {
+                    ui.heading("Audio DSP");
+                    ui.add_space(8.0);
+                    ui.label("Input device");
+                    egui::ComboBox::from_id_salt("device")
+                        .selected_text(
+                            self.device_names
+                                .get(self.device_idx)
+                                .cloned()
+                                .unwrap_or_else(|| "None".into()),
+                        )
+                        .show_ui(ui, |ui| {
+                            for (i, name) in self.device_names.iter().enumerate() {
+                                ui.selectable_value(&mut self.device_idx, i, name);
+                            }
+                        });
+                    ui.add_space(6.0);
+                    ui.label("Sample rate (Hz)");
+                    egui::ComboBox::from_id_salt("rate")
+                        .selected_text(format!("{}", self.sample_rate))
+                        .show_ui(ui, |ui| {
+                            for &r in &[8000u32, 16000, 22050, 44100, 48000, 96000] {
+                                ui.selectable_value(&mut self.sample_rate, r, format!("{r}"));
+                            }
+                        });
+                    ui.add_space(6.0);
+                    ui.label("FFT size");
+                    egui::ComboBox::from_id_salt("fft")
+                        .selected_text(format!("{}", self.fft_size))
+                        .show_ui(ui, |ui| {
+                            for &n in &[512usize, 1024, 2048, 4096, 8192, 16384] {
+                                ui.selectable_value(&mut self.fft_size, n, format!("{n}"));
+                            }
+                        });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        let capturing = self.audio.is_some();
+                        if ui
+                            .add_enabled(!capturing, egui::Button::new("Start"))
+                            .clicked()
+                        {
+                            self.start();
+                        }
+                        if ui
+                            .add_enabled(capturing, egui::Button::new("Stop"))
+                            .clicked()
+                        {
+                            self.stop();
                         }
                     });
-                ui.add_space(6.0);
-                ui.label("Sample rate (Hz)");
-                egui::ComboBox::from_id_salt("rate")
-                    .selected_text(format!("{}", self.sample_rate))
-                    .show_ui(ui, |ui| {
-                        for &r in &[8000u32, 16000, 22050, 44100, 48000, 96000] {
-                            ui.selectable_value(&mut self.sample_rate, r, format!("{r}"));
-                        }
-                    });
-                ui.add_space(6.0);
-                ui.label("FFT size");
-                egui::ComboBox::from_id_salt("fft")
-                    .selected_text(format!("{}", self.fft_size))
-                    .show_ui(ui, |ui| {
-                        for &n in &[512usize, 1024, 2048, 4096, 8192, 16384] {
-                            ui.selectable_value(&mut self.fft_size, n, format!("{n}"));
-                        }
-                    });
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    let capturing = self.audio.is_some();
-                    if ui.add_enabled(!capturing, egui::Button::new("Start")).clicked() { self.start(); }
-                    if ui.add_enabled(capturing, egui::Button::new("Stop")).clicked() { self.stop(); }
+                    ui.add_space(10.0);
+                    ui.separator();
+                    ui.label(format!("Status: {}", self.status));
+                    ui.label(format!("Main frequency: {:.1} Hz", self.shown_freq));
+                    ui.label(format!("Channels: {}", channels));
+                    ui.label(format!("Bits/sample (display): {}", bits));
+                    ui.label(format!("Exec: {:.2} ms", exec_ms));
+                    ui.add_space(10.0);
+                    ui.small(
+                        "Hamming window → FFT → normalized dB spectrum. Peak uses noise floor.",
+                    );
                 });
-                ui.add_space(10.0);
-                ui.separator();
-                ui.label(format!("Status: {}", self.status));
-                ui.label(format!("Main frequency: {:.1} Hz", self.shown_freq));
-                ui.label(format!("Channels: {}", channels));
-                ui.label(format!("Bits/sample (display): {}", bits));
-                ui.label(format!("Exec: {:.2} ms", exec_ms));
-                ui.add_space(10.0);
-                ui.small("Hamming window → FFT → normalized dB spectrum. Peak uses noise floor.");
-            });
 
             egui::CentralPanel::default().show(ui, |ui| {
                 Plot::new("spectrum")
@@ -303,7 +395,11 @@ mod app {
             viewport: egui::ViewportBuilder::default().with_inner_size([1100.0, 650.0]),
             ..Default::default()
         };
-        eframe::run_native("Rust DSP", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+        eframe::run_native(
+            "Rust DSP",
+            options,
+            Box::new(|cc| Ok(Box::new(App::new(cc)))),
+        )
     }
 }
 

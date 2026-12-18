@@ -21,7 +21,9 @@ fn window_coefficients_are_finite() {
 #[test]
 fn hamming_golden_values() {
     let w = WindowFunction::Hamming.coefficients(8);
-    let expected = [0.0800, 0.2532, 0.6424, 0.9544, 0.9544, 0.6424, 0.2532, 0.0800];
+    let expected = [
+        0.0800, 0.2532, 0.6424, 0.9544, 0.9544, 0.6424, 0.2532, 0.0800,
+    ];
     for (i, &e) in expected.iter().enumerate() {
         assert!((w[i] - e).abs() <= 0.01, "Hamming at index {}", i);
     }
@@ -56,7 +58,10 @@ fn window_is_symmetric() {
 fn apply_modifies_in_place() {
     let mut original = vec![1.0, 1.0, 1.0, 1.0];
     WindowFunction::Hamming.apply(&mut original);
-    assert!((original[0] - 1.0).abs() > 0.0, "Edge should be reduced by Hamming");
+    assert!(
+        (original[0] - 1.0).abs() > 0.0,
+        "Edge should be reduced by Hamming"
+    );
     assert!(original[0] < 1.0, "Edge should be reduced by Hamming");
 }
 
@@ -64,7 +69,10 @@ fn apply_modifies_in_place() {
 fn apply_copy_does_not_modify_original() {
     let original = vec![1.0, 1.0, 1.0, 1.0];
     let copy = WindowFunction::Hamming.apply_copy(&original);
-    assert!((original[0] - 1.0).abs() < 1e-15, "Original must not be modified");
+    assert!(
+        (original[0] - 1.0).abs() < 1e-15,
+        "Original must not be modified"
+    );
     assert!(copy[0] < 1.0, "Copy should be windowed");
 }
 
