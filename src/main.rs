@@ -121,18 +121,36 @@ mod app {
                 self.status = "No input device".into();
                 return;
             };
-            let supported = match device.default_input_config() {
-                Ok(c) => c,
+            let supported = match device.supported_input_configs() {
+                Ok(configs) => {
+                    let target_rate = self.sample_rate;
+                    let mut found_config = None;
+                    for config_range in configs {
+                        if config_range.min_sample_rate() <= target_rate
+                            && config_range.max_sample_rate() >= target_rate
+                        {
+                            found_config = Some(config_range.with_sample_rate(target_rate));
+                            break;
+                        }
+                    }
+                    match found_config {
+                        Some(c) => c,
+                        None => {
+                            self.status = format!(
+                                "Sample rate {} Hz not supported by device",
+                                self.sample_rate
+                            );
+                            return;
+                        }
+                    }
+                }
                 Err(e) => {
-                    self.status = format!("No input config: {e}");
+                    self.status = format!("No input configs: {e}");
                     return;
                 }
             };
             let sample_format = supported.sample_format();
-            let mut config = supported.config();
-            config.sample_rate = self.sample_rate.max(1);
-            config.channels = config.channels.max(1);
-
+            let config = supported.config();
             let channels = config.channels;
             let rate = config.sample_rate as f64;
             let fft_size = self.fft_size;
@@ -306,6 +324,8 @@ mod app {
                     .unwrap_or((Vec::new(), 2, 16, 0.0))
             };
 
+            let capturing = self.audio.is_some();
+
             egui::Panel::left("controls")
                 .default_size(260.0)
                 .show(ui, |ui| {
@@ -321,7 +341,11 @@ mod app {
                         )
                         .show_ui(ui, |ui| {
                             for (i, name) in self.device_names.iter().enumerate() {
-                                ui.selectable_value(&mut self.device_idx, i, name);
+                                if !capturing {
+                                    ui.selectable_value(&mut self.device_idx, i, name);
+                                } else {
+                                    ui.label(name);
+                                }
                             }
                         });
                     ui.add_space(6.0);
@@ -330,7 +354,11 @@ mod app {
                         .selected_text(format!("{}", self.sample_rate))
                         .show_ui(ui, |ui| {
                             for &r in &[8000u32, 16000, 22050, 44100, 48000, 96000] {
-                                ui.selectable_value(&mut self.sample_rate, r, format!("{r}"));
+                                if !capturing {
+                                    ui.selectable_value(&mut self.sample_rate, r, format!("{r}"));
+                                } else {
+                                    ui.label(format!("{r}"));
+                                }
                             }
                         });
                     ui.add_space(6.0);
@@ -339,7 +367,11 @@ mod app {
                         .selected_text(format!("{}", self.fft_size))
                         .show_ui(ui, |ui| {
                             for &n in &[512usize, 1024, 2048, 4096, 8192, 16384] {
-                                ui.selectable_value(&mut self.fft_size, n, format!("{n}"));
+                                if !capturing {
+                                    ui.selectable_value(&mut self.fft_size, n, format!("{n}"));
+                                } else {
+                                    ui.label(format!("{n}"));
+                                }
                             }
                         });
                     ui.add_space(10.0);
