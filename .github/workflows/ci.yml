@@ -24,10 +24,10 @@ jobs:
           - os: ubuntu-24.04-arm
             artifact: rust-dsp-linux-aarch64
             bin: rust-dsp
-          - os: macos-latest
+          - os: macos-26
             artifact: rust-dsp-macos-arm64
             bin: rust-dsp
-          - os: macos-15-intel
+          - os: macos-26-intel
             artifact: rust-dsp-macos-x86_64
             bin: rust-dsp
           - os: windows-latest
