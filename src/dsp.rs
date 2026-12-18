@@ -42,16 +42,16 @@ pub fn power_spectrum(signal: &[f64]) -> Vec<f64> {
 /// Compute the power spectrum in decibels (dBFS) relative to a reference level.
 ///
 /// # Panics
-/// Panics with "refLevel must be > 0" if ref_level <= 0.
+/// Panics with "refLevel must be > 0" if ref_level <= 0 or is NaN.
 pub fn power_spectrum_db(signal: &[f64], ref_level: f64) -> Vec<f64> {
-    if ref_level <= 0.0 {
+    if ref_level <= 0.0 || ref_level.is_nan() {
         panic!("refLevel must be > 0");
     }
     let mag = magnitude_spectrum(signal);
     mag.iter()
         .map(|&m| {
             if m > 0.0 {
-                DB_MULTIPLIER * (m / ref_level).log10()
+                (DB_MULTIPLIER * (m / ref_level).log10()).max(DB_MIN)
             } else {
                 DB_MIN
             }

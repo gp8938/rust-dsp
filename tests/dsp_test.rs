@@ -164,6 +164,37 @@ fn power_spectrum_db_silence_is_floor() {
 }
 
 #[test]
+#[should_panic(expected = "refLevel must be > 0")]
+fn power_spectrum_db_nan_ref_level_panics() {
+    let signal = vec![1.0; 256];
+    let _ = dsp::power_spectrum_db(&signal, f64::NAN);
+}
+
+#[test]
+#[should_panic(expected = "refLevel must be > 0")]
+fn power_spectrum_db_zero_ref_level_panics() {
+    let signal = vec![1.0; 256];
+    let _ = dsp::power_spectrum_db(&signal, 0.0);
+}
+
+#[test]
+#[should_panic(expected = "refLevel must be > 0")]
+fn power_spectrum_db_negative_ref_level_panics() {
+    let signal = vec![1.0; 256];
+    let _ = dsp::power_spectrum_db(&signal, -1.0);
+}
+
+#[test]
+fn power_spectrum_db_clamps_to_floor() {
+    // Very small signal relative to ref_level should clamp to -120 dB floor
+    let signal = vec![1e-10; 256]; // Very small magnitude
+    let db = dsp::power_spectrum_db(&signal, 1.0);
+    for v in &db {
+        assert!(*v >= -120.0, "Value {v} should not be below -120 dB floor");
+    }
+}
+
+#[test]
 fn bytes_to_samples_mono() {
     // 16-bit big-endian: 256 -> [0x01, 0x00]
     let bytes = [0x01u8, 0x00, 0x02, 0x00];
